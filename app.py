@@ -7,6 +7,7 @@ df = pd.read_csv('startup_cleaned.csv')
 df['date'] = pd.to_datetime(df['date'],errors='coerce')
 df['month'] = df['date'].dt.month
 df['year'] = df['date'].dt.year
+investor_list = sorted(set([inv.strip() for invs in df['investors'].dropna().str.split(',') for inv in invs if inv.strip()]))
 option = st.sidebar.selectbox('Select One',['Overall Analysis','Startup','Investor'])
     
 def overall_analysis():
@@ -14,7 +15,7 @@ def overall_analysis():
     
     total = round(df['amount'].sum())
     total_startups = df['startup'].nunique()
-    total_investors = len(set(df['investors'].str.split(',').sum()))
+    total_investors = len(investor_list)
     avg_investment = round(df['amount'].mean(), 2)
     max_funding = df['amount'].max()
     funding = df['round'].value_counts()
@@ -211,15 +212,21 @@ def load_Startup_details(startup):
         col5, col6 = st.columns(2)
         with col5:
             latest_date = startup_data['date'].max()
-            st.metric('Latest Investment Date', latest_date.strftime('%B %Y'))
+            latest_date_display = latest_date.strftime('%B %Y') if pd.notnull(latest_date) else 'N/A'
+            st.metric('Latest Investment Date', latest_date_display)
         with col6:
             first_date = startup_data['date'].min()
-            st.metric('First Investment Date', first_date.strftime('%B %Y'))
+            first_date_display = first_date.strftime('%B %Y') if pd.notnull(first_date) else 'N/A'
+            st.metric('First Investment Date', first_date_display)
 
 
 def load_investor_details(investor):
     st.title(investor)
-    last_df = df[df['investors'].str.contains(investor, na=False)].head()[['date','startup','vertical','city','round','amount']]
+    last_df = (
+        df[df['investors'].str.contains(investor, na=False, regex=False)]
+        .sort_values('date', ascending=False)
+        .head()[['date','startup','vertical','city','round','amount']]
+    )
     st.subheader('Most Recent Investment')
     st.dataframe(last_df)
     
@@ -227,14 +234,14 @@ def load_investor_details(investor):
     col1, col2 = st.columns(2)
     
     with col1:
-        max_series = df[df['investors'].str.contains(investor)].groupby('startup')['amount'].sum().sort_values(ascending=False).head()
+        max_series = df[df['investors'].str.contains(investor, na=False, regex=False)].groupby('startup')['amount'].sum().sort_values(ascending=False).head()
         st.subheader('Biggest Investments')
         fig, ax = plt.subplots(figsize=(6, 4))
         ax.bar(max_series.index, max_series.values)
         plt.tight_layout(pad=0.5)
         st.pyplot(fig, use_container_width=True)
     with col2:
-        vertical_series = df[df['investors'].str.contains(investor)].groupby('vertical')['amount'].sum().head(10)
+        vertical_series = df[df['investors'].str.contains(investor, na=False, regex=False)].groupby('vertical')['amount'].sum().head(10)
         st.subheader('Sectors invested in')
         fig1, ax1 = plt.subplots(figsize=(6, 4))  # height aur width dono badao
         ax1.pie(vertical_series, labels=vertical_series.index, autopct="%0.1f%%", textprops={'fontsize': 10})
@@ -245,7 +252,7 @@ def load_investor_details(investor):
     col3, col4 = st.columns(2)
     
     with col3:
-        city_series = df[df['investors'].str.contains(investor)].groupby('city')['amount'].sum()
+        city_series = df[df['investors'].str.contains(investor, na=False, regex=False)].groupby('city')['amount'].sum()
         st.subheader('invested in these City')
         fig2, ax2 = plt.subplots(figsize=(6, 4))
         ax2.pie(city_series,labels=city_series.index,autopct="%0.01f%%")
@@ -253,7 +260,7 @@ def load_investor_details(investor):
         plt.tight_layout(pad=0.5)
         st.pyplot(fig2, use_container_width=True)
     with col4:
-        round_series = df[df['investors'].str.contains(investor)].groupby('round')['amount'].sum()
+        round_series = df[df['investors'].str.contains(investor, na=False, regex=False)].groupby('round')['amount'].sum()
         st.subheader('Stage')
         fig3, ax3 = plt.subplots(figsize=(6, 4))
         ax3.pie(round_series,labels=round_series.index,autopct="%0.01f%%")
@@ -262,7 +269,7 @@ def load_investor_details(investor):
         st.pyplot(fig3, use_container_width=True)
     col5, col6 = st.columns(2)
     with col5:
-        year_series = df[df['investors'].str.contains(investor)].groupby('year')['amount'].sum()
+        year_series = df[df['investors'].str.contains(investor, na=False, regex=False)].groupby('year')['amount'].sum()
         st.subheader('Year on Year Investment')
         fig4, ax4 = plt.subplots(figsize=(6, 4))
         ax4.plot(year_series.index, year_series.values, marker='o')
@@ -272,17 +279,16 @@ def load_investor_details(investor):
         st.pyplot(fig4, use_container_width=True)
     with col6:
         st.subheader('Investment Summary')
-        total_investment = df[df['investors'].str.contains(investor, na=False)]['amount'].sum()
+        total_investment = df[df['investors'].str.contains(investor, na=False, regex=False)]['amount'].sum()
         st.metric("Total Investment", f"₹{total_investment:,.0f} Cr")
 if option == 'Overall Analysis':
     overall_analysis()
 elif option == 'Startup':
     selected_startup = st.sidebar.selectbox('Select Startup',sorted(df['startup'].unique().tolist()))
-    btn1 = st.sidebar.button('Find Startup Details') 
-    if btn1 :
-        load_Startup_details(selected_startup)
+    load_Startup_details(selected_startup)
+
 else:
-    selected_investor = st.sidebar.selectbox('Select Investor',sorted(set(df['investors'].str.split(',').sum())))
+    selected_investor = st.sidebar.selectbox('Select Investor', investor_list)
     btn2 = st.sidebar.button('Find Investor Details')
     if btn2:
         load_investor_details(selected_investor)
